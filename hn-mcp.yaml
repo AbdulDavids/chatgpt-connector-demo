@@ -1,0 +1,181 @@
+openapi: 3.1.0
+info:
+  title: HN MCP-like API
+  version: 0.1.0
+  description: |
+    Minimal MCP-compatible server exposing two tools: `search` and `fetch`.
+    Responses conform to ChatGPT connectors and Gram MCP expectations by
+    wrapping tool outputs in an MCP content array with a single item of
+    type "text" containing a JSON-encoded payload.
+  contact:
+    name: Maintainers
+    url: https://example.com
+jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
+servers:
+  - url: https://5a8e08672f8e.ngrok.app/
+    description: Public base URL
+tags:
+  - name: mcp-tools
+    description: MCP-compatible tool surface (search, fetch)
+paths:
+  /v1/search:
+    get:
+      tags: [mcp-tools]
+      operationId: search
+      summary: Search Hacker News (Algolia)
+      description: MCP tool that returns search results as a content array.
+      x-gram:
+        name: search
+        summary: Search Hacker News using Algolia.
+        description: |
+          <context>
+            Returns a list of relevant Hacker News items for the given keywords.
+            Each result includes an id, title, and canonical URL suitable for citation.
+          </context>
+          <usage>
+            - Use this tool first to discover relevant HN items.
+            - Pass the chosen `id` into the `fetch` tool to retrieve full content.
+          </usage>
+        responseFilterType: jq
+      parameters:
+        - name: query
+          in: query
+          required: true
+          description: Keywords to search for
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        '200':
+          description: MCP tool response envelope with search results
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MCPToolResponse'
+              examples:
+                success:
+                  summary: Example MCP-wrapped search results
+                  value:
+                    content:
+                      - type: text
+                        text: '{"results":[{"id":"37570037","title":"HN: Something","url":"https://news.ycombinator.com/item?id=37570037"}]}'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/fetch/{id}:
+    get:
+      tags: [mcp-tools]
+      operationId: fetch
+      summary: Fetch a single HN item by id
+      description: MCP tool that returns a document as a content array.
+      x-gram:
+        name: fetch
+        summary: Retrieve full content for a Hacker News item.
+        description: |
+          <context>
+            Given a Hacker News item id from the `search` tool, returns a normalized
+            document with id, title, full text (if available), canonical URL, and optional metadata.
+          </context>
+          <usage>
+            - Use after `search` to get content for summarization or citation.
+            - For external stories that lack body text, use the URL to fetch the article if needed.
+          </usage>
+        responseFilterType: jq
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: MCP tool response envelope with a document
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MCPToolResponse'
+              examples:
+                success:
+                  summary: Example MCP-wrapped document result
+                  value:
+                    content:
+                      - type: text
+                        text: '{"id":"37570037","title":"Example","text":"full text...","url":"https://news.ycombinator.com/item?id=37570037","metadata":{"points":10}}'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+components:
+  schemas:
+    MCPContentText:
+      type: object
+      description: MCP content item containing JSON-encoded text payload
+      properties:
+        type:
+          type: string
+          enum: [text]
+          default: text
+        text:
+          type: string
+      required: [type, text]
+    MCPToolResponse:
+      type: object
+      description: Envelope for MCP tool results expected by ChatGPT/Gram
+      properties:
+        content:
+          type: array
+          minItems: 1
+          maxItems: 1
+          items:
+            $ref: '#/components/schemas/MCPContentText'
+      required: [content]
+    SearchResult:
+      type: object
+      properties:
+        id: { type: string }
+        title: { type: string }
+        url: { type: string }
+      required: [id, title, url]
+    SearchResults:
+      type: object
+      properties:
+        results:
+          type: array
+          items: { $ref: '#/components/schemas/SearchResult' }
+      required: [results]
+    Document:
+      type: object
+      properties:
+        id: { type: string }
+        title: { type: string }
+        text: { type: string }
+        url: { type: string }
+        metadata:
+          anyOf:
+            - type: object
+              additionalProperties: true
+            - type: 'null'
+      required: [id, title, text, url]
+    ValidationError:
+      type: object
+      properties:
+        loc:
+          type: array
+          items:
+            anyOf:
+              - type: string
+              - type: integer
+        msg: { type: string }
+        type: { type: string }
+      required: [loc, msg, type]
+    HTTPValidationError:
+      type: object
+      properties:
+        detail:
+          type: array
+          items: { $ref: '#/components/schemas/ValidationError' }

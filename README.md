@@ -56,3 +56,31 @@ async def main():
 
 asyncio.run(main())
 ```
+
+## FastMCP server (SSE)
+
+Run a standalone MCP server using SSE transport. This service reuses the same search/fetch logic but runs independently of the REST API.
+
+### Quickstart (MCP server)
+
+```bash
+uv pip install -e .
+uv run python -m mcp_server.main
+# or, if you enabled the console script
+uv run mcp-hn
+```
+
+- **SSE URL**: `http://127.0.0.1:8100/sse/`
+
+### Environment
+
+- **MCP_HOST**: default `0.0.0.0`
+- **MCP_PORT**: default `8100`
+- **HN_BASE_URL**, **REQUEST_TIMEOUT**, **USER_AGENT**: already supported via `app.core.config`
+
+### Connect in ChatGPT connectors
+
+- Add MCP server with label `hn`
+- **Allowed tools**: `["search", "fetch"]`
+- **Require approval**: `never`
+- **Server URL**: your `/sse/` endpoint, e.g., `http://localhost:8100/sse/` (use a public URL via ngrok when needed)
